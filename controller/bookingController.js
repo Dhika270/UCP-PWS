@@ -88,3 +88,90 @@ async function getAllBookings(req, res) {                     // REQ-11, REQ-14
     return handleError(res, err);
   }
 }
+
+async function getBookingById(req, res) {
+  try {
+    const b = await ambil(req, res);
+    if (!b) return;
+    return ok(res, format(b));
+  } catch (err) {
+    return handleError(res, err);
+  }
+}
+
+async function updateBooking(req, res) {                      // REQ-12
+  try {
+    const b = await ambil(req, res);
+    if (!b) return;
+    const { status_booking, tgl_sewa, tgl_kembali, local_handover_photo_path } = req.body;
+    const gantiStatus = status_booking && status_booking !== b.status_booking;
+    const gantiTanggal =
+      (tgl_sewa && tgl_sewa !== b.tgl_sewa) || (tgl_kembali && tgl_kembali !== b.tgl_kembali);
+
+    if (gantiStatus) {
+      if (!STATUS.includes(status_booking)) return fail(res, 400, "Status tidak valid.");
+      if (!bolehPindah(b.status_booking, status_booking, req.user.role)) {
+        return fail(res, 400, `Status ${b.status_booking} ke ${status_booking} tidak diizinkan.`);
+      }
+    }
+
+    const perubahan = {};
+    if (gantiTanggal) {
+      if (b.user_id !== req.user.id) return fail(res, 403, "Tanggal hanya bisa diubah penyewa.");
+      if (b.status_booking !== "menunggu") return fail(res, 400, "Tanggal hanya bisa diubah sebelum disetujui.");
+      const sewa = tgl_sewa || b.tgl_sewa;
+      const kembali = tgl_kembali || b.tgl_kembali;
+      const salah = cekTanggal(sewa, kembali);
+      if (salah) return fail(res, 400, salah);
+      const alat = await Equipment.findByPk(b.equipment_id);
+      perubahan.tgl_sewa = sewa;
+      perubahan.tgl_kembali = kembali;
+      perubahan.total_biaya = hitungHari(sewa, kembali) * alat.tarif_sewa_per_hari;
+    }
+    if (local_handover_photo_path !== undefined) {
+      perubahan.local_handover_photo_path = local_handover_photo_path;
+    }
+    if (gantiStatus) perubahan.status_booking = status_booking;
+
+    const berhasil = await db.sequelize.transaction(async (transaction) => {
+      if (gantiStatus && status_booking === "aktif") {
+        // hanya berhasil jika alat masih tersedia, sehingga tidak disewa dua orang
+        const [jumlah] = await Equipment.update(
+          { status_ketersediaan: "disewa" },
+          { where: { id: b.equipment_id, status_ketersediaan: "tersedia" }, transaction }
+        );
+        if (jumlah === 0) return false;
+      }
+      if (gantiStatus && status_booking === "selesai") {
+        await Equipment.update(
+          { status_ketersediaan: "tersedia" },
+          { where: { id: b.equipment_id, status_ketersediaan: "disewa" }, transaction }
+        );
+      }
+      await b.update(perubahan, { transaction });
+      return true;
+    });
+    if (!berhasil) return fail(res, 409, "Alat sedang tidak tersedia.");
+
+    const hasil = await Booking.findByPk(b.id, { include });
+    return ok(res, format(hasil), "Booking diperbarui.");
+  } catch (err) {
+    return handleError(res, err);
+  }
+}
+
+async function deleteBooking(req, res) {                      // REQ-13
+  try {
+    const b = await ambil(req, res);
+    if (!b) return;
+    if (!["menunggu", "dibatalkan"].includes(b.status_booking)) {
+      return fail(res, 400, "Hanya booking menunggu atau dibatalkan yang bisa dihapus.");
+    }
+    await b.destroy();
+    return ok(res, null, "Booking dihapus.");
+  } catch (err) {
+    return handleError(res, err);
+  }
+}
+
+module.exports = { createBooking, getAllBookings, getBookingById, updateBooking, deleteBooking };
