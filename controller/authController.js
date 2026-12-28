@@ -46,3 +46,64 @@ async function register(req, res) {                           // REQ-01
     return handleError(res, err);
   }
 }
+
+async function login(req, res) {                              // REQ-02
+  try {
+    const { email, password } = req.body;
+    if (!email || !password) return fail(res, 400, "Email dan password wajib diisi.");
+
+    const user = await User.findOne({ where: { email } });
+    if (!user || !(await bcrypt.compare(String(password), user.password_hash))) {
+      return fail(res, 401, "Email atau password salah.");
+    }
+
+    const refreshToken = jwt.sign(
+      { id: user.id, jti: crypto.randomUUID() },
+      process.env.JWT_REFRESH_SECRET,
+      { expiresIn: process.env.JWT_REFRESH_EXPIRE || "7d" }
+    );
+    await RefreshToken.create({
+      user_id: user.id,
+      token_hash: sha(refreshToken),
+      expires_at: new Date(jwt.decode(refreshToken).exp * 1000)
+    });
+
+    return ok(res, { accessToken: signAccess(user), refreshToken, user: dataUser(user) }, "Login berhasil.");
+  } catch (err) {
+    return handleError(res, err);
+  }
+}
+
+async function refresh(req, res) {                            // SRS 3.1.2
+  try {
+    const { refreshToken } = req.body;
+    if (!refreshToken) return fail(res, 400, "Refresh token wajib diisi.");
+    try {
+      jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET);
+    } catch (e) {
+      return fail(res, 401, "Refresh token tidak valid.");
+    }
+    const row = await RefreshToken.findOne({
+      where: { token_hash: sha(refreshToken), revoked: false, expires_at: { [Op.gt]: new Date() } },
+      include: [{ model: User, as: "user" }]
+    });
+    if (!row || !row.user) return fail(res, 401, "Sesi berakhir, silakan login ulang.");
+    return ok(res, { accessToken: signAccess(row.user) }, "Token diperbarui.");
+  } catch (err) {
+    return handleError(res, err);
+  }
+}
+
+async function logout(req, res) {                             // REQ-04
+  try {
+    const { refreshToken } = req.body;
+    if (refreshToken) {
+      await RefreshToken.update({ revoked: true }, { where: { token_hash: sha(String(refreshToken)) } });
+    }
+    return ok(res, null, "Logout berhasil.");
+  } catch (err) {
+    return handleError(res, err);
+  }
+}
+
+module.exports = { register, login, refresh, logout };
