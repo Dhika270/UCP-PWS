@@ -81,3 +81,51 @@ async function createEquipment(req, res) {                    // REQ-06
   }
 }
 
+async function updateEquipment(req, res) {                    // REQ-07
+  try {
+    const alat = await Equipment.findByPk(req.params.id);
+    if (!alat) return fail(res, 404, "Alat tidak ditemukan.");
+    const salah = await validasi(req.body);
+    if (salah) return fail(res, 400, salah);
+    await alat.update(ambilField(req.body));
+    return ok(res, alat, "Alat diperbarui.");
+  } catch (err) {
+    return handleError(res, err);
+  }
+}
+
+async function uploadImage(req, res) {
+  try {
+    if (!req.file) return fail(res, 400, "File foto wajib diunggah.");
+    const alat = await Equipment.findByPk(req.params.id);
+    if (!alat) {
+      hapusFoto("uploads/" + req.file.filename);
+      return fail(res, 404, "Alat tidak ditemukan.");
+    }
+    hapusFoto(alat.image_url);
+    await alat.update({ image_url: "uploads/" + req.file.filename });
+    return ok(res, { image_url: alat.image_url }, "Foto tersimpan.");
+  } catch (err) {
+    return handleError(res, err);
+  }
+}
+
+async function deleteEquipment(req, res) {                    // REQ-08
+  try {
+    const alat = await Equipment.findByPk(req.params.id);
+    if (!alat) return fail(res, 404, "Alat tidak ditemukan.");
+    if ((await Booking.count({ where: { equipment_id: alat.id } })) > 0) {
+      return fail(res, 409, "Alat tidak bisa dihapus karena punya riwayat booking.");
+    }
+    await alat.destroy();
+    hapusFoto(alat.image_url);
+    return ok(res, null, "Alat dihapus.");
+  } catch (err) {
+    return handleError(res, err);
+  }
+}
+
+module.exports = {
+  getAllEquipment, getEquipmentById, createEquipment,
+  updateEquipment, uploadImage, deleteEquipment
+};
