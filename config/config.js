@@ -10,6 +10,8 @@ if (url) {
 }
 const isLocal = !url || /@(localhost|127\.0\.0\.1)[:/]/.test(url);
 
+const rejectUnauthorized = process.env.DB_SSL_REJECT_UNAUTHORIZED === "true";
+
 const common = {
   dialect: "postgres",
   dialectModule: require("pg"), // wajib eksplisit agar pg ikut ter-bundle di Vercel
@@ -18,7 +20,7 @@ const common = {
   pool: { max: 3, min: 0, idle: 5000, acquire: 30000 },
   dialectOptions: isLocal
     ? {}
-    : { ssl: { require: true, rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED !== "false" } }
+    : { ssl: { require: true, rejectUnauthorized } }
 };
 
 const base = url
