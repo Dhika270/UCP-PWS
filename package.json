@@ -4,13 +4,15 @@
   "description": "REST API EcoRent (Node.js + Express + Sequelize + PostgreSQL)",
   "main": "index.js",
   "scripts": {
-    "start": "nodemon index.js",
+    "start": "node index.js",
+    "dev": "nodemon index.js",
     "serve": "node index.js",
     "seed": "node seed.js"
   },
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
+    "@vercel/blob": "^3.0.1",
     "bcrypt": "^6.0.0",
     "dotenv": "^17.2.0",
     "express": "^5.1.0",

@@ -9,8 +9,8 @@ const db = require("./models");
     await db.sequelize.sync();
 
     const akun = [
-      { nama: "Admin EcoRent", email: "admin@ecorent.local", password: "admin123", role: "admin", no_identitas: "ADM001" },
-      { nama: "Member Demo", email: "member@ecorent.local", password: "member123", role: "member", no_identitas: "MBR001" }
+      { nama: "Admin EcoRent", email: "admin@ecorent.local", password: process.env.SEED_ADMIN_PASSWORD || "admin123", role: "admin", no_identitas: "ADM001" },
+      { nama: "Member Demo", email: "member@ecorent.local", password: process.env.SEED_MEMBER_PASSWORD || "member123", role: "member", no_identitas: "MBR001" }
     ];
     for (const { password, email, ...data } of akun) {
       const [, dibuat] = await db.User.findOrCreate({

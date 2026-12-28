@@ -1,8 +1,7 @@
-const fs = require("fs");
-const path = require("path");
 const db = require("../models");
 const { Op } = require("sequelize");
 const { ok, fail, handleError } = require("../utils/response");
+const { simpanFoto, hapusFoto } = require("../utils/storage");
 const { Equipment, Category, Booking, Review, User } = db;
 
 const STATUS = ["tersedia", "disewa", "perawatan"];
@@ -27,12 +26,6 @@ function ambilField(b) {
     if (b[f] !== undefined) data[f] = b[f];
   }
   return data;
-}
-
-function hapusFoto(url) {
-  if (url && url.startsWith("uploads/")) {
-    fs.unlink(path.join(__dirname, "..", "uploads", path.basename(url)), () => {});
-  }
 }
 
 async function getAllEquipment(req, res) {                    // REQ-05, REQ-09
@@ -98,12 +91,11 @@ async function uploadImage(req, res) {
   try {
     if (!req.file) return fail(res, 400, "File foto wajib diunggah.");
     const alat = await Equipment.findByPk(req.params.id);
-    if (!alat) {
-      hapusFoto("uploads/" + req.file.filename);
-      return fail(res, 404, "Alat tidak ditemukan.");
-    }
-    hapusFoto(alat.image_url);
-    await alat.update({ image_url: "uploads/" + req.file.filename });
+    if (!alat) return fail(res, 404, "Alat tidak ditemukan.");
+
+    const fotoLama = alat.image_url;
+    await alat.update({ image_url: await simpanFoto(req.file) });
+    await hapusFoto(fotoLama); // foto lama dihapus setelah yang baru tersimpan
     return ok(res, { image_url: alat.image_url }, "Foto tersimpan.");
   } catch (err) {
     return handleError(res, err);
@@ -118,7 +110,7 @@ async function deleteEquipment(req, res) {                    // REQ-08
       return fail(res, 409, "Alat tidak bisa dihapus karena punya riwayat booking.");
     }
     await alat.destroy();
-    hapusFoto(alat.image_url);
+    await hapusFoto(alat.image_url);
     return ok(res, null, "Alat dihapus.");
   } catch (err) {
     return handleError(res, err);

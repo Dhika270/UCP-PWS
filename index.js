@@ -10,6 +10,7 @@ app.use(express.urlencoded({ extended: true }));
 app.use((req, res, next) => { req.body = req.body || {}; next(); });
 app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 
+app.use(require("./config/swagger")); // /api-docs
 app.use("/api", require("./routes/api"));
 
 app.use((req, res) => res.status(404).json({ success: false, message: "Endpoint tidak ditemukan." }));

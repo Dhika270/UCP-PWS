@@ -1,14 +1,8 @@
 // Unggah foto alat (equipment.image_url): JPG/PNG, maksimal 2 MB
 const multer = require("multer");
-const path = require("path");
 
-const storage = multer.diskStorage({
-    destination: path.join(__dirname, "..", "uploads"),
-    filename: (req, file, cb) => {
-        const ext = file.mimetype === "image/png" ? ".png" : ".jpg";
-        cb(null, `alat_${Date.now()}_${Math.round(Math.random() * 1e6)}${ext}`);
-    },
-});
+// File ditahan di memori, lalu disimpan oleh utils/storage.js
+const storage = multer.memoryStorage();
 
 const upload = multer({
     storage,
